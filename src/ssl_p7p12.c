@@ -333,6 +333,48 @@ static int wolfSSL_PKCS7_CertInStack(WOLFSSL_STACK* certs, const byte* der,
     return 0;
 }
 
+/* Find the certificate in 'certs' that the SignerIdentifier of the parsed
+ * SignerInfo selects.
+ *
+ * Returns 0 and sets cert/certSz (pointing into the X509 object in certs) on a
+ * match, ASN_NO_SIGNER_E when none matches, BAD_STATE_E when no
+ * SignerIdentifier was parsed, negative on other errors. */
+static int wolfSSL_PKCS7_FindSignerInStack(WOLFSSL_PKCS7* p7,
+                                           WOLFSSL_STACK* certs, byte** cert,
+                                           word32* certSz)
+{
+    int i;
+    int num;
+
+    num = (certs != NULL) ? wolfSSL_sk_X509_num(certs) : 0;
+    for (i = 0; i < num; i++) {
+        WOLFSSL_X509* x509;
+        const byte*   certDer = NULL;
+        int certDerSz = 0;
+        int match;
+
+        x509 = wolfSSL_sk_X509_value(certs, i);
+        if (x509 != NULL) {
+            certDer = wolfSSL_X509_get_der(x509, &certDerSz);
+        }
+        if (certDer == NULL || certDerSz <= 0) {
+            continue;
+        }
+        match = wc_PKCS7_CertMatchesSigner(&p7->pkcs7, certDer,
+                                           (word32)certDerSz);
+        if (match < 0) {
+            return match;
+        }
+        if (match == 1) {
+            *cert   = (byte*)certDer;
+            *certSz = (word32)certDerSz;
+            return 0;
+        }
+    }
+
+    return WC_NO_ERR_TRACE(ASN_NO_SIGNER_E);
+}
+
 
 /**
  * Return stack of signers contained in PKCS7 cert.
@@ -359,16 +401,6 @@ WOLFSSL_STACK* wolfSSL_PKCS7_get0_signers(PKCS7* pkcs7, WOLFSSL_STACK* certs,
     if (p7 == NULL)
         return NULL;
 
-    if (flags & PKCS7_NOINTERN) {
-        /* With this flag the signer must be in certs stack. A signer that is
-         * only embedded in the message is rejected. */
-        if (!wolfSSL_PKCS7_CertInStack(certs, p7->pkcs7.verifyCert,
-                                       p7->pkcs7.verifyCertSz)) {
-            WOLFSSL_MSG("PKCS7_NOINTERN: verified signer not in certs");
-            return NULL;
-        }
-    }
-
     /* Prefer the certificate that actually verified the signature. Falling
      * back to singleCert (cert[0]) would let an attacker that bundles a
      * trusted cert ahead of their own attacker cert have the trusted cert
@@ -380,14 +412,31 @@ WOLFSSL_STACK* wolfSSL_PKCS7_get0_signers(PKCS7* pkcs7, WOLFSSL_STACK* certs,
      * permanently corrupt the field, producing a heap-OOB read on the
      * next use (pointer advanced, singleCertSz unchanged). */
     if (p7->pkcs7.verifyCert != NULL && p7->pkcs7.verifyCertSz > 0) {
+        /* With PKCS7_NOINTERN the signer must be in certs stack. A signer
+         * that is only embedded in the message is rejected. */
+        if ((flags & PKCS7_NOINTERN) &&
+                !wolfSSL_PKCS7_CertInStack(certs, p7->pkcs7.verifyCert,
+                                           p7->pkcs7.verifyCertSz)) {
+            WOLFSSL_MSG("PKCS7_NOINTERN: verified signer not in certs");
+            return NULL;
+        }
         signerCert   = p7->pkcs7.verifyCert;
         signerCertSz = p7->pkcs7.verifyCertSz;
     }
     else {
-        /* not verified yet: use the cert the SignerInfo identifies */
-        int ret = wc_PKCS7_FindSignerCert(&p7->pkcs7, &signerCert,
+        /* Not verified yet (e.g. a detached SignedData that was only
+         * decoded): use the certificate the SignerInfo identifies. As with
+         * OpenSSL, look in certs first and then, unless PKCS7_NOINTERN, in
+         * the certificates of the message. */
+        int ret = wolfSSL_PKCS7_FindSignerInStack(p7, certs, &signerCert,
+                                                  &signerCertSz);
+        if (ret == WC_NO_ERR_TRACE(ASN_NO_SIGNER_E) &&
+                !(flags & PKCS7_NOINTERN)) {
+            ret = wc_PKCS7_FindSignerCert(&p7->pkcs7, &signerCert,
                                           &signerCertSz);
-        if (ret == WC_NO_ERR_TRACE(BAD_STATE_E)) {
+        }
+        if (ret == WC_NO_ERR_TRACE(BAD_STATE_E) &&
+                !(flags & PKCS7_NOINTERN)) {
             /* no SignerInfo identifier (degenerate bundle) */
             signerCert   = p7->pkcs7.singleCert;
             signerCertSz = p7->pkcs7.singleCertSz;

@@ -793,6 +793,7 @@ int test_wolfSSL_PKCS7_d2i_detached(void)
     int    p7Idx = 0;
     WOLFSSL_STACK* signers = NULL;
     WOLFSSL_STACK* extraCerts = NULL;
+    WOLFSSL_STACK* candCerts = NULL;
     byte* der = NULL;
     int derSz = 0;
     const byte* p = NULL;
@@ -834,6 +835,18 @@ int test_wolfSSL_PKCS7_d2i_detached(void)
     /* the certificate the SignerInfo identifies is reported as the signer
      * right after decoding, whatever its position in the bundle */
     ExpectNotNull(signers = PKCS7_get0_signers(p7Dec, NULL, 0));
+    ExpectIntEQ(sk_X509_num(signers), 1);
+    ExpectIntEQ(X509_cmp(sk_X509_value(signers, 0), signCert), 0);
+    sk_X509_pop_free(signers, X509_free);
+    signers = NULL;
+
+    /* PKCS7_NOINTERN before verification: the signer must come from certs */
+    ExpectNotNull(candCerts = sk_X509_new_null());
+    ExpectIntGT(sk_X509_push(candCerts, caCert), 0);
+    ExpectNull(PKCS7_get0_signers(p7Dec, candCerts, PKCS7_NOINTERN));
+    ExpectIntGT(sk_X509_push(candCerts, signCert), 0);
+    ExpectNotNull(signers = PKCS7_get0_signers(p7Dec, candCerts,
+                                               PKCS7_NOINTERN));
     ExpectIntEQ(sk_X509_num(signers), 1);
     ExpectIntEQ(X509_cmp(sk_X509_value(signers, 0), signCert), 0);
     sk_X509_pop_free(signers, X509_free);
@@ -929,8 +942,76 @@ int test_wolfSSL_PKCS7_d2i_detached(void)
     p = der;
     ExpectNull(d2i_PKCS7(NULL, &p, derSz));
 
+    /* a detached bundle that omits the signer certificate: the signer is
+     * taken from the certs passed in, as with OpenSSL */
+    {
+        wc_PKCS7* wc7 = NULL;
+        WC_RNG rng;
+        int rngInit = 0;
+        byte keyDer[4096];
+        int  keyDerSz = 0;
+        byte nc[4096];
+        int  ncSz = 0;
+        const byte* certDer = NULL;
+        int  certDerSz = 0;
+        XFILE f = XBADFILE;
+
+        ExpectTrue((f = XFOPEN("./certs/server-key.der", "rb")) != XBADFILE);
+        ExpectIntGT(keyDerSz = (int)XFREAD(keyDer, 1, sizeof(keyDer), f), 0);
+        if (f != XBADFILE)
+            XFCLOSE(f);
+        ExpectNotNull(certDer = wolfSSL_X509_get_der(signCert, &certDerSz));
+
+        ExpectIntEQ(wc_InitRng(&rng), 0);
+        if (EXPECT_SUCCESS())
+            rngInit = 1;
+        ExpectNotNull(wc7 = wc_PKCS7_New(NULL, INVALID_DEVID));
+        ExpectIntEQ(wc_PKCS7_InitWithCert(wc7, (byte*)certDer,
+                                          (word32)certDerSz), 0);
+        ExpectIntEQ(wc_PKCS7_SetNoCerts(wc7, 1), 0);
+        ExpectIntEQ(wc_PKCS7_SetDetached(wc7, 1), 0);
+        if (wc7 != NULL) {
+            wc7->content      = content;
+            wc7->contentSz    = sizeof(content);
+            wc7->privateKey   = keyDer;
+            wc7->privateKeySz = (word32)keyDerSz;
+            wc7->encryptOID   = RSAk;
+            wc7->hashOID      = SHA256h;
+            wc7->rng          = &rng;
+        }
+        ExpectIntGT(ncSz = wc_PKCS7_EncodeSignedData(wc7, nc, sizeof(nc)),
+                    0);
+        wc_PKCS7_Free(wc7);
+        if (rngInit)
+            wc_FreeRng(&rng);
+
+        p = nc;
+        ExpectNotNull(p7Dec = d2i_PKCS7(NULL, &p, ncSz));
+        ExpectIntEQ(PKCS7_is_detached(p7Dec), 1);
+
+        /* not in the message and not supplied */
+        ExpectNull(PKCS7_get0_signers(p7Dec, NULL, 0));
+        ExpectNull(PKCS7_get0_signers(p7Dec, extraCerts, 0));
+
+        /* supplied in certs, with or without PKCS7_NOINTERN */
+        ExpectNotNull(signers = PKCS7_get0_signers(p7Dec, candCerts, 0));
+        ExpectIntEQ(sk_X509_num(signers), 1);
+        ExpectIntEQ(X509_cmp(sk_X509_value(signers, 0), signCert), 0);
+        sk_X509_pop_free(signers, X509_free);
+        signers = NULL;
+        ExpectNotNull(signers = PKCS7_get0_signers(p7Dec, candCerts,
+                                                   PKCS7_NOINTERN));
+        ExpectIntEQ(X509_cmp(sk_X509_value(signers, 0), signCert), 0);
+        sk_X509_pop_free(signers, X509_free);
+        signers = NULL;
+
+        PKCS7_free(p7Dec);
+        p7Dec = NULL;
+    }
+
     PKCS7_free(p7);
     XFREE(der, NULL, DYNAMIC_TYPE_TMP_BUFFER);
+    sk_X509_free(candCerts);
     sk_X509_free(extraCerts);
     X509_STORE_free(store);
     X509_free(caCert);
