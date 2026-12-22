@@ -967,6 +967,9 @@ endif
 if BUILD_SP_RISCV64
 src_libwolfssl@LIBSUFFIX@_la_SOURCES += wolfcrypt/src/sp_riscv64.c
 endif
+if BUILD_SP_SH4A
+src_libwolfssl@LIBSUFFIX@_la_SOURCES += wolfcrypt/src/sp_sh4a.c
+endif
 endif BUILD_SP
 
 src_libwolfssl@LIBSUFFIX@_la_SOURCES += wolfcrypt/src/fips.c \
@@ -1380,6 +1383,9 @@ endif
 if BUILD_SP_RISCV64
 src_libwolfssl@LIBSUFFIX@_la_SOURCES += wolfcrypt/src/sp_riscv64.c
 endif
+if BUILD_SP_SH4A
+src_libwolfssl@LIBSUFFIX@_la_SOURCES += wolfcrypt/src/sp_sh4a.c
+endif
 endif BUILD_SP
 
 # PQ Algorithms (FIPS v7.0.0+)
@@ -1667,6 +1673,9 @@ src_libwolfssl@LIBSUFFIX@_la_SOURCES += wolfcrypt/src/sp_cortexm.c
 endif
 if BUILD_SP_RISCV64
 src_libwolfssl@LIBSUFFIX@_la_SOURCES += wolfcrypt/src/sp_riscv64.c
+endif
+if BUILD_SP_SH4A
+src_libwolfssl@LIBSUFFIX@_la_SOURCES += wolfcrypt/src/sp_sh4a.c
 endif
 endif BUILD_SP
 endif !BUILD_FIPS_V6_PLUS

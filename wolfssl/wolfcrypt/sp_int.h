@@ -249,6 +249,8 @@ extern "C" {
     #define SP_WORD_SIZE 32
 #elif defined(WOLFSSL_SP_MIPS64)
     #define SP_WORD_SIZE 64
+#elif defined(WOLFSSL_SP_SH4A_ASM)
+    #define SP_WORD_SIZE 32
 #elif defined(WOLFSSL_SP_RISCV32)
     #define SP_WORD_SIZE 32
 #elif defined(WOLFSSL_SP_RISCV64_ASM) || defined(WOLFSSL_SP_RISCV64)

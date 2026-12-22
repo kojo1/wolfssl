@@ -163,7 +163,7 @@
         SP_FREE_VAR_LARGE(NAME, HEAP, DT);                              \
     } while (0)
 
-#ifndef WOLFSSL_SP_ASM
+#if !defined(WOLFSSL_SP_ASM) && !defined(WOLFSSL_SP_SH4A_ASM)
 #if SP_WORD_SIZE == 32
 #ifdef SP_NO_MUL_INSTRUCTION
 /* Multiply two signed numbers. (r = a * b)
@@ -60738,5 +60738,5 @@ int sp_ecc_check_key_1024(const mp_int* pX, const mp_int* pY,
 #endif /* WOLFCRYPT_HAVE_SAKKE */
 #endif /* WOLFSSL_HAVE_SP_ECC */
 #endif /* SP_WORD_SIZE == 32 */
-#endif /* !WOLFSSL_SP_ASM */
+#endif /* !WOLFSSL_SP_ASM && !WOLFSSL_SP_SH4A_ASM */
 #endif /* WOLFSSL_HAVE_SP_RSA | WOLFSSL_HAVE_SP_DH | WOLFSSL_HAVE_SP_ECC */

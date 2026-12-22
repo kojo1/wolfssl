@@ -404,9 +404,13 @@ SHA-384 and P-521 with SHA-512, and the wolfCrypt test suite reports
 | `WOLFSSL_SP_ARM_THUMB_ASM` | ARM Thumb | `sp_armthumb.c` |
 | `WOLFSSL_SP_ARM_CORTEX_M_ASM` | Cortex-M | `sp_cortexm.c` |
 | `WOLFSSL_SP_RISCV64_ASM` | RISC-V 64 | `sp_riscv64.c` |
+| `WOLFSSL_SP_SH4A_ASM` | SH-4A | `sp_sh4a.c` |
 
-Any of these implies `WOLFSSL_SP_ASM`. Without one of them, `sp_c32.c` or
-`sp_c64.c` is compiled instead, chosen by `SP_WORD_SIZE`.
+Any of these implies `WOLFSSL_SP_ASM`, except `WOLFSSL_SP_SH4A_ASM`: it keeps
+the digit format of `sp_c32.c` and avoids the compiler's 64-bit run-time
+functions in the RSA, DH and ECC multiplications. It is only available with
+`user_settings.h` builds. Without one of them, `sp_c32.c` or `sp_c64.c` is
+compiled instead, chosen by `SP_WORD_SIZE`.
 
 Only x86_64 needs a separate assembly file. The ARM and RISC-V `sp_*.c` files
 carry their assembly inline, so those projects add a single `.c` file and no
